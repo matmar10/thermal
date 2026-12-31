@@ -30,6 +30,15 @@ DEFAULT_BARCODE_MODULE = 3
 DEFAULT_QR_MODULE = 6
 # Margin left either side of a sideways banner, in dots.
 BANNER_MARGIN = 16
+# Limits of a portrait label's `length`, in mm.
+MIN_LENGTH_MM = 10.0
+MAX_LENGTH_MM = 1000.0
+# Capitals smaller than this, in mm, are refused on a portrait label.
+MIN_CAP_MM = 1.5
+# Capital height, in dots, at which a portrait label's text is measured.
+MEASURE_CAP = 64.0
+# Gap between a portrait label's lines, as a share of the capital height.
+LINE_GAP = 0.35
 
 
 def line(text, w=1, h=1, bold=False, underline=False, invert=False, align="left"):
@@ -228,6 +237,12 @@ class _Ctx:
             items.append(self.raster(img, b["align"] or "center", False, 'big "%s"' % ln))
         return items
 
+    def _portrait(self, b, feed):
+        lines = [s for s in (s.strip() for s in rust_lines(b["text"])) if s]
+        if not lines:
+            return []
+        return [self.portrait(lines, b["length"], b["height"], b["align"] or "center")]
+
     def _image(self, b, feed):
         if b["base64"] is not None:
             b64 = b["base64"].strip()
@@ -294,6 +309,59 @@ class _Ctx:
                 % (text, f32(height_mm * scale), f32_display(height_mm))
             )
         return scale_image(img, scale)
+
+    def portrait(self, lines, length_mm, height_mm, align):
+        """All the lines of one label, reading along the strip: stacked across
+        the roll, in the largest size that fits both the roll and
+        `length_mm`. The bitmap is exactly `length_mm` long."""
+        length_mm = f32(length_mm)
+        if not MIN_LENGTH_MM <= length_mm <= MAX_LENGTH_MM:
+            raise bad("length %smm is outside %d..%dmm" % (f32_display(length_mm), MIN_LENGTH_MM, MAX_LENGTH_MM))
+        dpm = self.printer["dots_per_mm"]
+        ratio = f32(raster.cap_ratio())
+        length, across = _u32(rround(f32(length_mm * dpm))), self.dots()
+        room_l = max(length - 2 * BANNER_MARGIN, 1)
+        room_a = max(across - 2 * BANNER_MARGIN, 1)
+
+        measured = [raster.draw_line(ln, f32(MEASURE_CAP / ratio)) for ln in lines]
+        gaps = f32(f32(MEASURE_CAP * f32(LINE_GAP)) * (len(lines) - 1))
+        wide = max(m.w for m in measured)
+        tall = f32(sum(m.h for m in measured) + gaps)
+        cap = f32(MEASURE_CAP * min(f32(room_l / wide), f32(room_a / tall)))
+        if height_mm is not None:
+            wanted = f32(f32(height_mm) * dpm)
+            if cap < f32(wanted * f32(0.95)):
+                self.warnings.append(
+                    'portrait "%s" shrunk to fit the label: capitals ~%.1fmm, not %smm'
+                    % (" / ".join(lines), f32(cap / dpm), f32_display(height_mm))
+                )
+            cap = min(cap, wanted)
+
+        if cap < f32(f32(MIN_CAP_MM) * dpm):
+            raise bad(
+                "the text would be too small to read on a %smm label" % f32_display(length_mm),
+                "use fewer lines, less text or a longer label",
+            )
+        # Drawn at its final size so the edges stay sharp; glyphs round up to
+        # whole dots, so step down until it really fits.
+        while True:
+            drawn = [raster.draw_line(ln, f32(cap / ratio)) for ln in lines]
+            gap = _u32(rround(f32(cap * f32(LINE_GAP))))
+            block = sum(d.h for d in drawn) + gap * (len(lines) - 1)
+            if block <= room_a and max(d.w for d in drawn) <= room_l:
+                break
+            cap = f32(cap * f32(0.99))
+
+        page = raster.Gray(length, across)
+        y = (across - block) // 2
+        for d in drawn:
+            x = BANNER_MARGIN if align == "left" else (length - d.w) // 2 if align == "center" else length - BANNER_MARGIN - d.w
+            for r in range(d.h):
+                at = (y + r) * length + x
+                page.px[at : at + d.w] = d.px[r * d.w : (r + 1) * d.w]
+            y += d.h + gap
+        label = 'portrait, capitals ~%.1fmm: "%s"' % (f32(cap / dpm), " / ".join(lines))
+        return self.raster(raster.rotate90(page), "left", False, label)
 
     def qr_raster(self, data, ec, module, align):
         """A QR code drawn here, for printers without `GS ( k`. A 4-module

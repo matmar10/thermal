@@ -11,7 +11,7 @@ printer presets are the most useful contributions.
 | `plugin/thermal/models/` | printer presets |
 | `plugin/thermal/templates/` | built-in templates |
 | `plugin/thermal/openapi.yaml` | the HTTP API; `openapi.json` is generated from it (`make openapi-json`) |
-| `plugin/thermal/font.json` | glyph outlines for `big` text, generated from `assets/font.ttf` (`make font`) |
+| `plugin/thermal/font.json` | glyph outlines for `big` and `portrait` text, generated from `assets/font.ttf` (`make font`) |
 | `plugin/` | the Claude Code plugin bundle: skills, launchers in `bin/`, and the package above |
 | `src/` | the Rust reference implementation the package is checked against |
 | `tests/` | `test_thermal.py` (the package), `thermal.rs` (Rust), `parity.py` (the two compared) |

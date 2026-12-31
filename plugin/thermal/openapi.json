@@ -1008,6 +1008,9 @@
             "$ref": "#/components/schemas/BigBlock"
           },
           {
+            "$ref": "#/components/schemas/PortraitBlock"
+          },
+          {
             "$ref": "#/components/schemas/RuleBlock"
           },
           {
@@ -1037,6 +1040,7 @@
           "mapping": {
             "text": "#/components/schemas/TextBlock",
             "big": "#/components/schemas/BigBlock",
+            "portrait": "#/components/schemas/PortraitBlock",
             "rule": "#/components/schemas/RuleBlock",
             "row": "#/components/schemas/RowBlock",
             "space": "#/components/schemas/SpaceBlock",
@@ -1144,6 +1148,37 @@
           "sideways": {
             "type": "boolean",
             "description": "Print along the strip (a banner); fills the width unless height is set"
+          },
+          "align": {
+            "$ref": "#/components/schemas/Align"
+          }
+        }
+      },
+      "PortraitBlock": {
+        "type": "object",
+        "description": "A label read along the strip. Every line is stacked across the roll, on a piece exactly `length` mm long, in the largest size that fits. The feed before the cut adds to the length.",
+        "required": [
+          "type",
+          "text",
+          "length"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "portrait"
+          },
+          "text": {
+            "type": "string"
+          },
+          "length": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 1000,
+            "description": "Length along the strip in mm"
+          },
+          "height": {
+            "type": "number",
+            "description": "Largest capital-letter height in mm"
           },
           "align": {
             "$ref": "#/components/schemas/Align"

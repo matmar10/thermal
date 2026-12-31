@@ -103,6 +103,17 @@ JOBS = {
     "big shrunk": {"stock": "label-60-plain", "blocks": [{"type": "big", "text": "A VERY LONG LINE", "height": 20}]},
     "big sideways": {"blocks": [{"type": "big", "text": "SALE", "sideways": True}]},
     "big sideways height": {"blocks": [{"type": "big", "text": "Banner", "sideways": True, "height": 30}]},
+    "portrait": {"blocks": [{"type": "portrait", "text": "FLOUR\nBest by 2027", "length": 80}]},
+    "portrait one line": {
+        "stock": "label-60-adhesive",
+        "blocks": [{"type": "portrait", "text": "Christmas lights", "length": 120.5, "align": "left"}],
+    },
+    "portrait height": {
+        "blocks": [
+            {"type": "portrait", "text": "Cables\nUSB-C\ngyp", "length": 60, "height": 6, "align": "right"},
+            {"type": "portrait", "text": "Too tall", "length": 40, "height": 50},
+        ]
+    },
     "big unicode": {"blocks": [{"type": "big", "text": "350°F · ½ cup · Ünïcødé €5 — ok", "align": "right"}]},
     "image gradient": {"blocks": [{"type": "image", "base64": b64(GRADIENT)}]},
     "image dither full": {"blocks": [{"type": "image", "base64": b64(GRADIENT), "width": "full", "dither": True}]},
@@ -140,6 +151,10 @@ ERRORS = {
     "bad ean": {"blocks": [{"type": "barcode", "data": "12345", "symbology": "EAN13"}]},
     "too long barcode": {"stock": "label-60-plain", "blocks": [{"type": "barcode", "data": "THIS-IS-FAR-TOO-LONG-FOR-60MM"}]},
     "bad ec": {"blocks": [{"type": "qr", "data": "x", "ec": "Z"}]},
+    "portrait without length": {"blocks": [{"type": "portrait", "text": "x"}]},
+    "portrait blank length": {"blocks": [{"type": "portrait", "text": "x", "length": ""}]},
+    "portrait length out of range": {"blocks": [{"type": "portrait", "text": "x", "length": 5000}]},
+    "portrait too many lines": {"blocks": [{"type": "portrait", "text": "x\n" * 200, "length": 50}]},
     "no blocks": {"copies": 1},
     "wrong stock": {"stock": "label-60-adhesive", "blocks": [{"type": "text", "text": "x"}]},
     "unknown stock": {"stock": "nope", "blocks": [{"type": "text", "text": "x"}]},

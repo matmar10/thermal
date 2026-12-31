@@ -185,6 +185,47 @@ class Bytes(unittest.TestCase):
         item = p["layout"]["items"][0]
         self.assertGreater(item["height"], item["width"])
 
+    def portrait(self, stock="receipt-80", **fields):
+        p = prepare({"blocks": [dict({"type": "portrait"}, **fields)]}, stock)
+        rasters = [i for i in p["layout"]["items"] if i["kind"] == "raster"]
+        self.assertEqual(len(rasters), 1, "every line goes on the one label")
+        item = rasters[0]
+        n = item["width"] // 8
+        rows = [int.from_bytes(item["bits"][i : i + n], "big") for i in range(0, len(item["bits"]), n)]
+        inked = [i for i, r in enumerate(rows) if r]
+        columns = 0
+        for r in rows:
+            columns |= r
+        across = columns.bit_length() - (columns & -columns).bit_length() + 1
+        return item, inked[0], inked[-1], across, p["layout"]["warnings"]
+
+    def test_portrait_is_exactly_the_length_asked_for(self):
+        dpm = config()["printer"]["dots_per_mm"]
+        for stock in ("receipt-80", "label-60-adhesive"):
+            for text in ("Hi", "FLOUR\nBest by 2027", "A long line of words on one label"):
+                item, first, last, across, warnings = self.portrait(stock, text=text, length=80)
+                self.assertEqual(item["height"], round(80 * dpm))
+                self.assertGreaterEqual(first, layout.BANNER_MARGIN)
+                self.assertLess(last, item["height"] - layout.BANNER_MARGIN)
+                self.assertLessEqual(across, item["width"] - 2 * layout.BANNER_MARGIN)
+                # As large as it can be: it fills the length or the roll.
+                filled = max((last - first + 1) / (item["height"] - 32), across / (item["width"] - 32))
+                self.assertGreater(filled, 0.95, (stock, text))
+                self.assertEqual(warnings, [])
+
+    def test_portrait_height_caps_the_text(self):
+        dpm = config()["printer"]["dots_per_mm"]
+        _, _, _, across, warnings = self.portrait(text="HI", length=100, height=8)
+        self.assertAlmostEqual(across / dpm, 8, delta=0.5)
+        self.assertEqual(warnings, [])
+        warnings = self.portrait(text="A long line of words", length=50, height=30)[4]
+        self.assertTrue(any("shrunk" in w for w in warnings))
+
+    def test_portrait_needs_a_sensible_length_and_readable_text(self):
+        for fields in ({}, {"length": 0}, {"length": 5000}, {"length": 50, "text": "x\n" * 200}):
+            with self.assertRaises(Error):
+                prepare({"blocks": [dict({"type": "portrait", "text": "x"}, **fields)]})
+
     def test_copies_and_mid_job_cuts(self):
         p = prepare({"copies": 2, "blocks": [{"type": "text", "text": "a"}, {"type": "cut"}, {"type": "text", "text": "b"}]})
         self.assertEqual(sum(1 for i in p["layout"]["items"] if i["kind"] == "cut"), 4)

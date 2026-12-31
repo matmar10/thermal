@@ -153,6 +153,16 @@ fn oversized_big_text_shrinks_with_a_warning() {
 }
 
 #[test]
+fn portrait_is_exactly_the_length_asked_for() {
+    let block = json!({ "type": "portrait", "text": "FLOUR\nBest by 2027", "length": 80 });
+    let p = prepare(json!({ "blocks": [block] }), None).unwrap();
+    let rasters: Vec<u32> = p.layout.items.iter().filter_map(|i| if let Item::Raster { height, .. } = i { Some(*height) } else { None }).collect();
+    assert_eq!(rasters.len(), 1, "every line goes on the one label");
+    assert_eq!(rasters[0] as f32, (80.0 * config().printer.dots_per_mm).round());
+    assert!(prepare(json!({ "blocks": [{ "type": "portrait", "text": "x" }] }), None).is_err());
+}
+
+#[test]
 fn copies_and_mid_job_cuts() {
     let p = prepare(json!({ "copies": 2, "blocks": [{ "type": "text", "text": "a" }, { "type": "cut" }, { "type": "text", "text": "b" }] }), None).unwrap();
     let cuts = p.layout.items.iter().filter(|i| matches!(i, Item::Cut(_))).count();

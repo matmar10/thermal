@@ -4,8 +4,8 @@
 
 `print-to-thermal` (the Python package in `plugin/thermal/`, launched by
 `plugin/bin/print-to-thermal`) exposes **primitives** only: the block types
-(`text`, `big`, `rule`, `row`, `space`, `barcode`, `qr`, `image`, `cut`), job
-layout and preview, transport to the printer, and printer and roll
+(`text`, `big`, `portrait`, `rule`, `row`, `space`, `barcode`, `qr`, `image`,
+`cut`), job layout and preview, transport to the printer, and printer and roll
 configuration. Keep it as small as possible.
 
 Anything about a particular kind of print, such as a grocery list grouped by
@@ -37,7 +37,7 @@ ported from. Both read the same data files in `plugin/thermal/` (`models/`,
   `make test` (Python tests, `cargo test`, then `tests/parity.py`) must pass.
 - Standard library only in `plugin/thermal/`. Pillow is the one optional
   import (JPEG input); PNG is decoded in `png.py`.
-- `big` text is drawn from `plugin/thermal/font.json`, glyph outlines
+- `big` and `portrait` text is drawn from `plugin/thermal/font.json`, glyph outlines
   extracted from `assets/font.ttf` by `make font`. After editing
   `openapi.yaml`, run `make openapi-json`.
 - Every file in `plugin/` stays under 256 KiB, and no compiled files go in

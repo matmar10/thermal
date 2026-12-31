@@ -152,6 +152,20 @@ pub enum Block {
         #[serde(default)]
         align: Option<Align>,
     },
+    /// A label read along the strip: every line stacked across the roll, on
+    /// a piece `length` mm long, as large as fits.
+    Portrait {
+        #[serde(deserialize_with = "de_str")]
+        text: String,
+        /// Length along the strip in mm.
+        #[serde(deserialize_with = "de_f32")]
+        length: f32,
+        /// Largest height of capital letters in mm.
+        #[serde(default, deserialize_with = "de_opt_f32")]
+        height: Option<f32>,
+        #[serde(default)]
+        align: Option<Align>,
+    },
     /// A full-width line of a repeated character.
     Rule {
         #[serde(default, deserialize_with = "de_opt_str")]
@@ -276,6 +290,11 @@ fn de_opt_f32<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Option<f32
     }
 }
 
+fn de_f32<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<f32, D::Error> {
+    let v = Value::deserialize(d)?;
+    de_opt_f32(v.clone()).map_err(serde::de::Error::custom)?.ok_or_else(|| serde::de::Error::custom(format!("expected a number, got {v}")))
+}
+
 fn de_u32<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<u32, D::Error> {
     match Value::deserialize(d)? {
         Value::Number(n) => n.as_u64().map(|n| n as u32).ok_or_else(|| serde::de::Error::custom("expected a whole number")),
@@ -285,7 +304,7 @@ fn de_u32<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<u32, D::Error>
 }
 
 /// Block types a template may use, including the template-only `each`.
-pub const BLOCK_TYPES: &[&str] = &["text", "big", "rule", "row", "space", "barcode", "qr", "image", "cut", "each"];
+pub const BLOCK_TYPES: &[&str] = &["text", "big", "portrait", "rule", "row", "space", "barcode", "qr", "image", "cut", "each"];
 
 /// Turn a job or template document plus data into a `Job`.
 ///

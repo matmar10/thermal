@@ -105,6 +105,7 @@ and `feed` (lines before each cut) are all optional.
 |---|---|
 | `text` | `text`; `size` 1-max or `[w,h]`; `bold`, `underline`, `invert`; `align` left/center/right; `bullet` (hanging indent, e.g. `"[ ] "`); `wrap` (default true) |
 | `big` | `text`; `height` (capital height in mm, default 10, shrunk to fit with a warning); `fit` (fill the width); `sideways` (a banner along the strip); `align` (default center). Each newline starts a new line. |
+| `portrait` | `text`; `length` (required: mm along the strip); `height` (largest capital height in mm); `align`. One label read along the strip: every line is stacked across the roll, as large as fits. For a label of a given length, use the `portrait-labels` skill. |
 | `rule` | `char` (default `-`; patterns such as `"= "` work); `size` |
 | `row` | `left`, `right`; `fill` (e.g. `"."`); `size`; `bold`. Gives `Milk ........ 2` |
 | `space` | `lines` or `mm` |

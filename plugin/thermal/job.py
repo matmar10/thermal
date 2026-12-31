@@ -14,7 +14,7 @@ import re
 from .util import bad, compact, expected, rust_lines
 
 # Block types a template may use, including the template-only `each`.
-BLOCK_TYPES = ["text", "big", "rule", "row", "space", "barcode", "qr", "image", "cut", "each"]
+BLOCK_TYPES = ["text", "big", "portrait", "rule", "row", "space", "barcode", "qr", "image", "cut", "each"]
 
 ALIGNS = ["left", "center", "right"]
 HRIS = ["none", "above", "below", "both"]
@@ -117,6 +117,13 @@ def de_opt_f32(v):
     raise _Invalid("expected a number, got %s" % compact(v))
 
 
+def de_f32(v):
+    n = de_opt_f32(v)
+    if n is None:
+        raise _Invalid("expected a number, got %s" % compact(v))
+    return n
+
+
 def de_u32(v):
     if _is_int(v) and v >= 0:
         return v & 0xFFFFFFFF
@@ -217,6 +224,14 @@ BLOCKS = {
         "height": (de_opt_f32, False),
         "fit": (de_bool, False),
         "sideways": (de_bool, False),
+        "align": (opt_align, False),
+    },
+    # A label read along the strip: every line stacked across the roll, on a
+    # piece `length` mm long, as large as fits.
+    "portrait": {
+        "text": (de_str, True),
+        "length": (de_f32, True),
+        "height": (de_opt_f32, False),
         "align": (opt_align, False),
     },
     # A full-width line of a repeated character.

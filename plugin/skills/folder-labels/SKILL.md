@@ -1,6 +1,6 @@
 ---
 name: folder-labels
-description: Print folder labels in two sizes, each with its own calculation and default dimensions. "manila" is a stick-on tab label on the adhesive roll, size 3 down to 2 text, upright or sideways, padded to the label's length. "hanging" is a paper insert for a hanging folder's plastic tab, on a non-adhesive roll, size 2 only, kept to the insert's width even on the full 80mm roll. Either can be sized to the user's own label dimensions. Also handles a whole filing system in batches, one roll at a time, resumable after a stock-out. TRIGGER when the user asks to label or print labels for folders, file folders, manila/manilla folders, hanging folders, hanging files, suspension files, Pendaflex tabs, tab inserts, folder tabs or a filing system, or gives a label size (e.g. "50 x 20 mm", "2 by 3/4 inch") for tab text.
+description: Print folder labels in two kinds, both using the full width of an 80mm roll. "manila" is a stick-on tab label on the adhesive roll, size 3 down to 2 text, padded to the label's height, or portrait when the label is wider than the roll. "hanging" is a paper insert for a hanging folder's plastic tab, on the non-adhesive roll, size 2 only. Either can be sized to the user's own label dimensions. Also handles a whole filing system in batches, one roll at a time, resumable after a stock-out. TRIGGER when the user asks to label or print labels for folders, file folders, manila/manilla folders, hanging folders, hanging files, suspension files, Pendaflex tabs, tab inserts, folder tabs or a filing system, or gives a label size (e.g. "50 x 20 mm", "2 by 3/4 inch") for tab text.
 allowed-tools: Bash(print-to-thermal *)
 ---
 
@@ -9,16 +9,13 @@ allowed-tools: Bash(print-to-thermal *)
 This skill builds folder-label jobs from the `thermal` skill's primitives. Use
 the `thermal` skill for printer setup, the job format, `preview` and `print`.
 
-## The two sizes
-
-Both were tested on real folders. The width limit was 384 dots (48mm at 8
-dots/mm) in both cases.
+## The two kinds
 
 | | **manila** | **hanging** |
 |---|---|---|
 | What it is | Label stuck on a manila folder's tab | Paper insert slid into a hanging folder's plastic tab |
-| Roll | **Adhesive** (`label-60-adhesive`) | **Non-adhesive**: `label-60-plain` or the full-width `receipt-80` |
-| Default face, W × H | 48 × 22mm | 48 × 16mm |
+| Roll | 80mm **adhesive** | 80mm **non-adhesive** |
+| Default face, W × H | 80 × 22mm (text up to 72mm wide) | 80 × 16mm (text up to 72mm wide) |
 | Text | Bold, centred, size 3 stepping down to 2 | Bold, centred, size 2 only |
 | Lines | At most 2 | At most 2 |
 | Calculation | A below | B below |
@@ -26,10 +23,14 @@ dots/mm) in both cases.
 The user may write "manilla". Treat it as manila. W is the label's width
 along the folder edge, the direction the text reads. H is its height. If the
 user gives either, use their numbers instead of the defaults (inches × 25.4 =
-mm). If their stock ids differ, match them in `print-to-thermal stocks` by the
-`adhesive` flag and width.
+mm).
 
-These rules apply to both sizes:
+Stock ids are the user's own (`label-80-adhesive`, `roll-80`, `receipt-80`).
+Pick the roll from `print-to-thermal stocks` by its `adhesive` flag and
+`width_mm`, not by its name. If they only have a narrower roll, the same rules
+work with that roll's numbers.
+
+These rules apply to both kinds:
 - Size 1 can't be read on a tab.
 - Never split a word across lines: the printer would break it mid-word
   (`EDUCATIO`/`N`).
@@ -40,24 +41,22 @@ These rules apply to both sizes:
 Read these numbers from `print-to-thermal stocks`: the stock's `print_dots`
 and `width_mm`, and the printer's `dots_per_mm`, `cell_dots`,
 `max_text_size`, `line_dots` and `dead_zone_mm`. Below,
-`across = print_dots / dots_per_mm`, which is 48mm on the 60mm rolls.
+`across = print_dots / dots_per_mm`, the widest the text can be: 72mm on an
+80mm roll. The printer can't reach the last few mm at either edge.
 
 At size *s*, a line of text has `cols(s) = floor(min(W, across) × dots_per_mm
-/ (cell_dots × s))` characters and is about **3.3 × s mm** tall. At W = 48mm
-that is 16 characters and 6.75mm at size 2, and 10 characters and 10mm at
-size 3.
+/ (cell_dots × s))` characters and is about **3.3 × s mm** tall. On an
+80mm roll that is 24 characters and 6.75mm at size 2, and 16 characters and
+10mm at size 3.
 
-## A. Manila: stepped size, upright or sideways, padded to length
+## A. Manila: full width, stepped size, padded to height
 
 1. **Orientation.**
    - **Upright** (the default) when W ≤ the roll's `width_mm`. Text runs
-     across the roll, and H is the length of the cut piece.
-   - **Sideways** when W is wider than the roll and H ≤ `across` − 4mm. The
-     text is a one-line `big` banner running along the strip, so W becomes
-     the piece length. This suits a long, low tab, such as a full 3½-inch
-     manila tab.
-   - **Neither** when the label won't fit either way. Offer two pieces that
-     butt together, or a smaller label.
+     across the full roll, and H is the length of the cut piece. If W is
+     narrower than the roll, the user trims the sides.
+   - **Portrait** when W is wider than the roll and H ≤ `across`. The text
+     runs along the roll, so W becomes the piece length.
 
 2. **Upright size.**
    - **Line limit:** `min(2, floor((H − 2) / (3.3 × s)))`.
@@ -74,16 +73,12 @@ size 3.
      between lines. If preview warns that `big` "shrunk to fit the width",
      lower `c` or wrap the text differently.
 
-3. **Sideways size.**
-   - Use `{ "type": "big", "text": "...", "height": c, "sideways": true }`.
-   - Set the cap height from H: `c ≈ (H − 2) × 0.75` for ALL CAPS, or × 0.6
-     when the text has descenders (g, j, p, q, y).
-   - The banner's length grows in proportion to `c`. Preview it, then
-     measure `banner = labels_mm − feed_mm`.
-   - If the banner is longer than W − 4, set `c = c × (W − 4) / banner` and
-     preview again. For example, "Grades & Enrollment" at c = 5 is 77mm long.
+3. **Portrait size.** Use one `portrait` block, with the length worked out
+   from W as in the `portrait-labels` skill and `height = 0.7 × (H − 4) /
+   lines`. The piece comes out as tall as the roll is wide, with the text
+   across its middle, so tell the user to trim it to H. Skip step 4.
 
-4. **Pad to length L** (H upright, W sideways). The piece is
+4. **Pad to length L** (L = H). The piece is
    `dead_zone_mm + labels_mm` long, where `labels_mm` comes from
    `preview --json` and includes the feed before the cut. That feed is
    `feed_mm = 3 × line_dots / dots_per_mm`, which is 11.25mm here.
@@ -98,10 +93,9 @@ size 3.
 
 1. **Size is always 2.** Size 3 is too tall for the tab window, and size 1
    can't be read through the plastic.
-2. **Width.** Wrap at `cols(2)` from `min(W, 48mm)`: 16 characters by default.
-   The insert sets the width, not the roll. On the full-width 80mm roll, still
-   wrap at 16, not the roll's 24. The text prints centred and the user trims
-   the sides to fit.
+2. **Width.** Use the full roll: wrap at `cols(2)`, 24 characters on an 80mm
+   roll. If the user's tab is narrower than that, wrap at `cols(2)` for their
+   W instead. The text prints centred, so they trim the sides evenly.
 3. **Lines.** The limit is `min(2, floor((H − 2) / 6.75))`. If a word is
    longer than `cols(2)`, or the text needs more lines, don't shrink it.
    Suggest a shorter form, or accept a third line, and say so.

@@ -23,6 +23,15 @@ const DEFAULT_BARCODE_MODULE: u8 = 3;
 const DEFAULT_QR_MODULE: u8 = 6;
 /// Margin left either side of a sideways banner, in dots.
 const BANNER_MARGIN: u32 = 16;
+/// Limits of a portrait label's `length`, in mm.
+const MIN_LENGTH_MM: f32 = 10.0;
+const MAX_LENGTH_MM: f32 = 1000.0;
+/// Capitals smaller than this, in mm, are refused on a portrait label.
+const MIN_CAP_MM: f32 = 1.5;
+/// Capital height, in dots, at which a portrait label's text is measured.
+const MEASURE_CAP: f32 = 64.0;
+/// Gap between a portrait label's lines, as a share of the capital height.
+const LINE_GAP: f32 = 0.35;
 
 #[derive(Debug, Clone)]
 pub enum Item {
@@ -84,6 +93,7 @@ fn kind(block: &Block) -> &'static str {
     match block {
         Block::Text { .. } => "text",
         Block::Big { .. } => "big",
+        Block::Portrait { .. } => "portrait",
         Block::Rule { .. } => "rule",
         Block::Row { .. } => "row",
         Block::Space { .. } => "space",
@@ -239,6 +249,13 @@ impl Ctx<'_> {
                 }
                 items
             }
+            Block::Portrait { text, length, height, align } => {
+                let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+                if lines.is_empty() {
+                    return Ok(Vec::new());
+                }
+                vec![self.portrait(&lines, *length, *height, align.unwrap_or(Align::Center))?]
+            }
             Block::Image { path, base64, width, align, dither } => {
                 let bytes = match (path, base64) {
                     (_, Some(b64)) => {
@@ -316,6 +333,66 @@ impl Ctx<'_> {
             }
         }
         Ok(scale_image(img, scale))
+    }
+
+    /// All the lines of one label, reading along the strip: stacked across
+    /// the roll, in the largest size that fits both the roll and `length_mm`.
+    /// The bitmap is exactly `length_mm` long.
+    fn portrait(&mut self, lines: &[&str], length_mm: f32, height_mm: Option<f32>, align: Align) -> Result<Item> {
+        if !(MIN_LENGTH_MM..=MAX_LENGTH_MM).contains(&length_mm) {
+            return Err(Error::bad(format!("length {length_mm}mm is outside {MIN_LENGTH_MM}..{MAX_LENGTH_MM}mm")));
+        }
+        let font = FontRef::try_from_slice(FONT).map_err(|e| Error::new(500, format!("font: {e}")))?;
+        let dpm = self.config.printer.dots_per_mm;
+        let ratio = cap_ratio(&font);
+        let (length, across) = ((length_mm * dpm).round() as u32, self.dots());
+        let room_l = length.saturating_sub(2 * BANNER_MARGIN).max(1);
+        let room_a = across.saturating_sub(2 * BANNER_MARGIN).max(1);
+        let spaces = lines.len() as u32 - 1;
+        let widest = |imgs: &[GrayImage]| imgs.iter().map(|i| i.width()).max().unwrap_or(0);
+        let total = |imgs: &[GrayImage]| imgs.iter().map(|i| i.height()).sum::<u32>();
+
+        let measured: Vec<GrayImage> = lines.iter().map(|l| draw_line(&font, l, MEASURE_CAP / ratio)).collect();
+        let gaps = MEASURE_CAP * LINE_GAP * spaces as f32;
+        let tall = total(&measured) as f32 + gaps;
+        let mut cap = MEASURE_CAP * (room_l as f32 / widest(&measured) as f32).min(room_a as f32 / tall);
+        if let Some(mm) = height_mm {
+            let wanted = mm * dpm;
+            if cap < wanted * 0.95 {
+                self.warnings.push(format!("portrait \"{}\" shrunk to fit the label: capitals ~{:.1}mm, not {mm}mm", lines.join(" / "), cap / dpm));
+            }
+            cap = cap.min(wanted);
+        }
+
+        if cap < MIN_CAP_MM * dpm {
+            return Err(Error::bad(format!("the text would be too small to read on a {length_mm}mm label")).hint("use fewer lines, less text or a longer label"));
+        }
+        // Drawn at its final size so the edges stay sharp; glyphs round up to
+        // whole dots, so step down until it really fits.
+        let (drawn, gap, block) = loop {
+            let drawn: Vec<GrayImage> = lines.iter().map(|l| draw_line(&font, l, cap / ratio)).collect();
+            let gap = (cap * LINE_GAP).round() as u32;
+            let block = total(&drawn) + gap * spaces;
+            if block <= room_a && widest(&drawn) <= room_l {
+                break (drawn, gap, block);
+            }
+            cap *= 0.99;
+        };
+
+        let mut page = GrayImage::from_pixel(length, across, Luma([255]));
+        let mut y = (across - block) / 2;
+        for d in &drawn {
+            let spare = length - d.width();
+            let x = match align {
+                Align::Left => BANNER_MARGIN,
+                Align::Center => spare / 2,
+                Align::Right => spare - BANNER_MARGIN,
+            };
+            imageops::replace(&mut page, d, x as i64, y as i64);
+            y += d.height() + gap;
+        }
+        let label = format!("portrait, capitals ~{:.1}mm: \"{}\"", cap / dpm, lines.join(" / "));
+        Ok(self.raster(&imageops::rotate90(&page), Align::Left, false, label))
     }
 
     /// A QR code drawn here, for printers without `GS ( k`. A 4-module quiet
